@@ -1,0 +1,5 @@
+{
+  "name": "necuk",
+  "version": "0.1.0",
+  "description": "Dtend infer checks for calendar files (typescript, single file, no dependencies)"
+}
