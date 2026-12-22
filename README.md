@@ -1,97 +1,61 @@
-# necuk
+# kivos
 
-Use necuk when you want dtend infer on calendar files to fail loudly in CI instead of quietly in production.
+Email address list cleaning tool: kivos normalises, deduplicates and syntax checks a list of addresses without sending any mail.
 
-Dtend infer checks for calendar files (typescript, single file, no dependencies)
+## Lists decay
 
-## Documentation
+Addresses collected from forms, spreadsheets and old exports arrive with stray spaces, angle brackets, display names, mixed capitals and typos in popular domains. Sending to them as they are raises bounce rates, and providers judge senders on bounces.
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
-- [Releases](https://github.com/tahuq/necuk/releases)
-- [Wiki](https://github.com/tahuq/necuk/wiki)
-
-## Setup
+## Usage
 
 ```sh
-npm install github:tahuq/necuk
+kivos contacts.csv --column email -o clean.csv
+kivos --suggest-typos signups.txt
+kivos --merge newsletter.csv events.csv
 ```
 
-Zero dependencies; requires Node 20 or newer.
+Rows that are rejected go to a second file with the reason, so nothing disappears without trace.
 
-## Quick start
+## Normalisation
 
-```sh
-npx necuk sample.ical
-```
+Host names are folded to lowercase, punycode is used when matching, and brackets and names are peeled away. The local part keeps its case, because the standard permits it to be significant, although almost no provider treats it that way. `--fold-local` lowercases it too when you know your audience.
 
-From code:
+## Duplicates
 
-```ts
-import { run } from "./index";
+Exact duplicates after normalisation are merged, keeping the first row and filling its empty columns from later ones. Plus suffixes and dots in certain providers' addresses can point to one inbox. These are only reported as probable duplicates, since removing a tagged address may discard a choice the person made deliberately.
 
-process.exitCode = run(["--apply", "sample.ical"]);
-```
+## Syntax
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Checks follow the practical subset of the standard that real servers accept: one at sign, a local part within 64 characters and a domain with a dot and valid labels. Quoted local parts are technically legal and rejected by default with a distinct reason.
 
-## Command-line options
+## Typos
 
-| Option | Effect |
-|---|---|
-| `--first N` | check only the first N events |
-| `--apply` | write fixes to a new file |
-| `--stop` | halt after the first failing check |
-| `--from-stdin` | take input on standard input |
-| `--json` | emit a JSON array of findings |
+A small table maps frequent misspellings of large providers to the intended domain. Suggestions are written to a column and never applied automatically, because some odd looking domains are real.
 
-## The problem
+## Role and throwaway addresses
 
-Edge cases drive this project. Example one: exceptions to a recurrence are stored as separate RECURRENCE-ID events. Example two: recurrence rules with time zones expand differently across DST changes.
+Addresses such as `info@` or `postmaster@` and domains known for disposable inboxes are marked, not removed. Whether to mail them is a policy decision that depends on the list.
 
-## Checks
+## What it cannot do
 
-- All-day events use DATE values, not midnight date-times.
-- VTIMEZONE blocks can disagree with the current IANA rules.
-- UID collisions make clients merge unrelated events.
+It does not confirm that a mailbox exists. Probing servers for that is unreliable and often treated as abuse. `--mx` optionally checks that each domain has a mail record, using ordinary DNS lookups with a cache.
 
-## Common questions
+## Data handling
 
-**Does it touch the original calendar files?**
-Never. Fixes, if requested, go to a new file.
+Everything runs locally and no address is transmitted except as a domain in a DNS query when that option is on. Logs contain counts and not addresses.
 
-**Large inputs?**
-It reads events incrementally, so memory use stays low.
+## Exit status
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+It exits 0 when it finishes, 1 if any row was rejected under `--strict` and 2 if the input could not be read. The summary shows totals by rejection reason, which tells you which form or import is producing the bad data.
 
+## Character set problems
 
-## Reporting issues
+Exports from older mail clients are often Windows-1252, and a name with an accent can turn the whole line into mojibake. The input encoding is detected, reported and can be forced with `--encoding`.
 
-Pull requests should add a test that fails before the fix.
+## Repeatable runs
 
-## Reference
+Results are deterministic and order preserving. That property matters when a cleaned list is reviewed by a second person, because the difference between two runs then shows only real changes to the source data.
 
-Exceptions to a recurrence are stored as separate RECURRENCE-ID events. Recurrence rules with time zones expand differently across DST changes. All-day events use DATE values, not midnight date-times. VTIMEZONE blocks can disagree with the current IANA rules. UID collisions make clients merge unrelated events. Lines longer than 75 octets must be folded.
+## Installing
 
-## Example run
-
-```
-[FIXABLE] necuk event=1 exceptions to a recurrence are stored as separate RECURRENCE
-[WARN] necuk event=2 recurrence rules with time zones expand differently across D
-[WARN] necuk event=3 all-day events use DATE values, not midnight date-times
-[OK] necuk event=4 VTIMEZONE blocks can disagree with the current IANA rules
-```
-
-## How it is tested
-
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
-
-## Principles
-
-Unclear input is flagged rather than interpreted. Everything is a command-line option. Fails closed; options open it up.
-
-## Releases
-
-- No release yet.
+One script and the standard library are enough.
